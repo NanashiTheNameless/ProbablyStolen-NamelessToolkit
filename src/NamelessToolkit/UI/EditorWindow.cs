@@ -49,6 +49,8 @@ namespace NamelessToolkit.UI
         private static int itemPage;
         private static int spawnCount = 1;
         private static ItemDestination destination = ItemDestination.Inventory;
+        // In the order of ItemDestination.
+        private static readonly string[] DestinationNames = { "Bag", "Front counter", "Back counter", "Display case", "Night bag" };
         private static string creditsText = "1000";
         private static string customerFilter = "";
         private static string eventDaysText = "0";
@@ -213,7 +215,7 @@ namespace NamelessToolkit.UI
                     .AddDropdown(CountChoices.Select(c => c.ToString(CultureInfo.InvariantCulture)).ToList(),
                         Math.Max(0, Array.IndexOf(CountChoices, spawnCount)), k => spawnCount = CountChoices[k])
                     .AddLabel("Put in")
-                    .AddDropdown(Enum.GetNames(typeof(ItemDestination)), (int)destination, k => destination = (ItemDestination)k)
+                    .AddDropdown(DestinationNames.ToList(), (int)destination, k => destination = (ItemDestination)k)
                 .End();
 
             var fills = Game.ListFillChoices();
@@ -295,7 +297,7 @@ namespace NamelessToolkit.UI
             const int cols = 3;
             var bays = Game.ListUpgradeableStorage();
             var b = Win(MaxStorageId, "Maxed storage")
-                .Sized(MaxStorageId, cols * (CellWidth + 6f) + 70f, 2 * (CellHeight + 6f) + 260f).SetDraggable(true).SetCloseOnEscape(true)
+                .Sized(MaxStorageId, cols * (CellWidth + 6f) + 70f, Math.Max(1, (bays.Count + cols - 1) / cols) * (CellHeight + 6f) + 260f).SetDraggable(true).SetCloseOnEscape(true)
                 .AddLabel("Largest of each bay and bag. Storage bays have every expansion kit fitted (5 tabs). Uses Put in from Items; ignores Count.")
                 .BeginGrid(cols, CellWidth, CellHeight, 6f);
             foreach (string bayId in bays)
@@ -304,7 +306,9 @@ namespace NamelessToolkit.UI
                 ItemInfo d = Game.DescribeItem(bayId);
                 bool takesKits = bayId.StartsWith("storage_bay", StringComparison.Ordinal);
                 string tip = (d?.Name ?? bayId) + "\n" + bayId + "\n"
-                    + (takesKits ? "Spawns one with every expansion kit already fitted (5 tabs)." : "The largest one. The game has no upgrade for it.");
+                    + (takesKits ? "Spawns one with every expansion kit already fitted (5 tabs)."
+                       : bayId == "hypertech_bay" ? "The biggest bay in the game: 2 tabs of 16x30. The game has no upgrade for it."
+                       : "The largest one. The game has no upgrade for it.");
                 ItemCell(b, bayId, d?.Name ?? bayId, tip, "Max",
                     () => Report(Game.SpawnMaxedStorage(idCopy, destination, out var e), e, "Spawned a maxed " + idCopy + "."));
             }
@@ -635,14 +639,22 @@ namespace NamelessToolkit.UI
             foreach (var fld in fields)
             {
                 string key = fld.Key;
-                string cur = Game.TryGetField(key, out var v, out var err) ? v : "(" + err + ")";
+                bool readable = Game.TryGetField(key, out var v, out var err);
+                string cur = readable ? v : "(" + err + ")";
+                bool readOnly = fld.ReadOnly;
                 string range = string.IsNullOrEmpty(fld.Min) && string.IsNullOrEmpty(fld.Max) ? ""
                     : "\nSafe range: " + fld.Min + " to " + fld.Max + (UnsafeEdits.Active ? " (ignored while unsafe edits are on)" : "");
                 b.BeginRow()
                     .AddLabel(key)
                     .WithTooltip((fld.Description ?? "") + "\nType: " + fld.ValueType + range + (fld.ReadOnly ? "\nRead-only" : ""));
                 b.Last.SetFlexible(1f, -1f); // the name takes the room the value box doesn't need
-                b.AddInput(fld.ValueType, cur, nv => Report(Game.TrySetField(key, nv, out var e), e, null));
+                // The box reports its text whenever it loses focus, so only a changed value is written.
+                b.AddInput(fld.ValueType, cur, nv =>
+                {
+                    if (readOnly || (readable && string.Equals((nv ?? "").Trim(), cur, StringComparison.Ordinal))) return;
+                    Report(Game.TrySetField(key, nv, out var e), e, null);
+                });
+                if (readOnly) b.Last.SetInteractable(false);
                 b.Last.SetFixedWidth(DataValueWidth);
                 b.End();
             }

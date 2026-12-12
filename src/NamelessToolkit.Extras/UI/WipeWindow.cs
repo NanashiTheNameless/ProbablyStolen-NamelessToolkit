@@ -44,8 +44,13 @@ namespace NamelessToolkit.Extras.UI
             ToolkitApi.Close(WipeId);
         }
 
-        private static void Next()
+        /// <summary>
+        /// Moves on from the screen the button was on. A second click that lands before the next screen is drawn
+        /// is ignored, so a double click can't skip a confirmation or run the delete without the last one.
+        /// </summary>
+        private static void Next(int from)
         {
+            if (step != from) return;
             step++;
             if (step > Steps)
             {
@@ -58,6 +63,7 @@ namespace NamelessToolkit.Extras.UI
         private static void Show()
         {
             if (step <= 0) return;
+            int shownStep = step;
             CustomUIBuilder b;
             rebuilding = true;
             try { b = ToolkitApi.Dialog(WipeId, step <= Steps ? "Delete all game data (" + step + " of " + Steps + ")" : "Delete all game data", 620, 400); }
@@ -110,7 +116,7 @@ namespace NamelessToolkit.Extras.UI
             b.BeginRow()
                 .AddButton("Cancel", Cancel)
                 .AddFlexibleSpace()
-                .AddButton(step < Steps ? "I understand, continue" : "Delete everything now", Next)
+                .AddButton(step < Steps ? "I understand, continue" : "Delete everything now", () => Next(shownStep))
              .End()
              .Show();
         }

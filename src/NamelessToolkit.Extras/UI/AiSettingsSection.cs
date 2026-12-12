@@ -56,7 +56,7 @@ namespace NamelessToolkit.Extras.UI
             b.AddToggle("Ask before the AI changes the save", c.ConfirmAiWrites.Value, v => c.ConfirmAiWrites.Set(v));
 
             b.AddHeader("Autoplay (Extras add-on)")
-             .AddLabel("Trades use these limits and cost no AI answers. Item value is the game's own value before your shop's markup.");
+             .AddLabel("With Fixed rules, trades use these limits and cost no AI answers. With AI decides, the AI picks trades from the daily limit, and these limits take over once it is used up. Item value is the game's own value before your shop's markup.");
             NumberRow(b, "AI answers per in-game day (0 = no limit)", c.AutoplayCallsPerDay.Value, 0, 500, v => c.AutoplayCallsPerDay.Set(v));
             NumberRow(b, "Buy at most at this % of value", c.AutoplayBuyPercent.Value, 5, 150, v => c.AutoplayBuyPercent.Set(v));
             NumberRow(b, "Sell at least at this % of value", c.AutoplaySellPercent.Value, 10, 300, v => c.AutoplaySellPercent.Set(v));

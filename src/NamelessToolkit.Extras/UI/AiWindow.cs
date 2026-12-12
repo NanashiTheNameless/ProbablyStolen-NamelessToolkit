@@ -18,6 +18,7 @@ namespace NamelessToolkit.Extras.UI
         {
             Wire();
             ToolkitApi.AddMenuButton(ExtrasEntry.ModId, "AI helper", Open);
+            ToolkitApi.Refresh -= OnRefresh;
             ToolkitApi.Refresh += OnRefresh;
         }
 
@@ -47,7 +48,9 @@ namespace NamelessToolkit.Extras.UI
                 .AddInput("Ask the AI to look at or change something", chatInput, v => chatInput = v ?? "")
                 .AddButton("Send", () =>
                 {
-                    if (agent == null || !c.AiEnabled.Value || string.IsNullOrWhiteSpace(chatInput)) return;
+                    if (string.IsNullOrWhiteSpace(chatInput)) return;
+                    if (agent == null || !c.AiEnabled.Value) { transcript.Add("The AI helper is off. Turn it on in Settings first."); Open(); return; }
+                    if (agent.Busy) { transcript.Add("Still working on the previous request. Your text is kept; send it again when this one finishes."); Open(); return; }
                     transcript.Add("You: " + chatInput);
                     agent.Ask(chatInput);
                     chatInput = "";
@@ -55,7 +58,7 @@ namespace NamelessToolkit.Extras.UI
                 })
              .End()
              .AddHeader("Autoplay")
-             .AddLabel("Autoplay runs the shop day: opens up, serves each customer, buys and sells inside your limits in Settings, closes, sleeps and starts the next day. The AI answers dialogue and choice windows, up to your daily limit. Shootouts and the magnifier are yours: autoplay waits and carries on after. It doesn't go out after hours yet.")
+             .AddLabel("Autoplay runs the shop day: opens up, serves each customer, buys and sells inside your limits in Settings, closes, sleeps and starts the next day. The AI answers dialogue and choice windows, up to your daily limit. Shootouts and the magnifier follow your choice in Settings: autoplay waits for you, or looks customers over and shoots only at a sign of an aug you could see. It doesn't go out after hours yet.")
              .AddInput("Goal, for example: reach 50,000 credits by day 30", agent?.AutoplayGoal ?? "", v => { if (agent != null) agent.AutoplayGoal = v; })
              .AddToggle("Let the AI answer decisions", agent != null && agent.AutoplayEnabled,
                  v => { if (agent != null) agent.AutoplayEnabled = v && c.AiEnabled.Value; })

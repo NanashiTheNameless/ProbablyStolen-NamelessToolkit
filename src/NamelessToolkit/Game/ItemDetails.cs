@@ -263,7 +263,7 @@ namespace NamelessToolkit.Game
             else if (hadAction)
             {
                 // The counterfeit actions rename the item; undo that with the item's normal name.
-                try { var fresh = DirectoryMaster.Item(it.identifier); if (fresh != null) it.name = fresh.name; } catch { it.name = oldName; }
+                try { var fresh = DirectoryMaster.Item(it.identifier); if (fresh != null) { it.name = fresh.name; fresh.Destroy(); } } catch { it.name = oldName; }
             }
             try { it.ValidateShapeState(); } catch { }
             ModEntry.Log?.Log("Set " + cat + " on " + it.identifier + ": really " + real.identifier + ", shows as " + shown.identifier + ".");

@@ -140,11 +140,12 @@ namespace NamelessToolkit.Game
         // at most), so those come with every kit fitted. Smuggler bays and backpacks have no upgrade in the game,
         // so "maxed" means the biggest one: the large smuggler bay (8x8), the large backpack (8x9) and the large
         // military backpack (7x11, also armor). Machine bays have no upgrade either, so "maxed" means the
-        // extended machine bay (11x14) rather than the plain one (6x8). The small storage bay (10x10) is left out
-        // because the large one (17x10) is bigger at every tab count.
+        // extended machine bay (11x14) rather than the plain one (6x8). The hypertech bay (2 tabs of 16x30, sold by
+        // the hypertech smuggler) takes no kits and is the biggest bay in the game. The small storage bay (10x10)
+        // is left out because the large one (17x10) is bigger at every tab count.
         private static readonly string[] MaxedStorage =
         {
-            "storage_bay_large", "storage_bay_gun", "storage_bay_chem",
+            "hypertech_bay", "storage_bay_large", "storage_bay_gun", "storage_bay_chem",
             "machine_bay_ext", "smuggler_bay_mod", "backpack_large", "backpack_large_military",
         };
         private const string ExpansionKitId = "storage_bay_expansion_kit";
@@ -172,20 +173,59 @@ namespace NamelessToolkit.Game
                 StorageExpansionHelper.Expand(bay, kit); // destroys the kit
             }
             int tabs = 1 + StorageExpansionHelper.GetExtraTabs(bay);
-            Place(bay, destination);
-            log.Log("Spawned " + itemId + (tabs > 1 ? " with " + tabs + " tabs." : "."));
+            if (!Place(bay, destination, out bool inBag))
+            {
+                error = "There is no room for " + itemId + " in " + DestinationName(destination) + (destination != ItemDestination.Inventory ? " or your bag." : ".");
+                return false;
+            }
+            log.Log("Spawned " + itemId + (tabs > 1 ? " with " + tabs + " tabs" : "")
+                + (inBag ? " in your bag, because " + DestinationName(destination) + " was full." : "."));
             return true;
         }
 
-        private static void Place(GameItem item, ItemDestination destination)
+        /// <summary>
+        /// Puts a new item where the player asked, or in the bag when that place is full. The game's move
+        /// helpers leave an item that doesn't fit unplaced rather than deleting it, and an item that fully joined
+        /// a matching stack is left behind empty; both are cleaned up here the way the game's own code does
+        /// (GraphUtils.DestroyIfUnplaced). True when every unit found a place; on false the item is gone.
+        /// </summary>
+        private static bool Place(GameItem item, ItemDestination destination, out bool inBag)
         {
-            switch (destination) // each helper places the item where there is room
+            inBag = false;
+            var e = EmporiumEntry.Instance;
+            if (item == null || e == null) return false;
+            int left = GraphUtils.TryAcceptAll(Target(e, destination), item);
+            if (left > 0 && destination != ItemDestination.Inventory)
             {
-                case ItemDestination.FrontCounter: ModHelper.MoveItemToFrontCounter(item); break;
-                case ItemDestination.BackCounter: ModHelper.MoveItemToBackCounter(item); break;
-                case ItemDestination.DisplayCase: ModHelper.MoveItemToDisplayCase(item); break;
-                case ItemDestination.AfterhourBag: ModHelper.MoveItemToAfterhours(item); break;
-                default: ModHelper.MoveItemToInventory(item); break;
+                left = GraphUtils.TryAcceptAll(e.invElement, item);
+                inBag = true;
+            }
+            GraphUtils.DestroyIfUnplaced(item);
+            return left <= 0;
+        }
+
+        private static GraphNodeStorage Target(EmporiumEntry e, ItemDestination destination)
+        {
+            switch (destination)
+            {
+                case ItemDestination.FrontCounter: return e.frontInvinvElement;
+                case ItemDestination.BackCounter: return e.backInvinvElement;
+                case ItemDestination.DisplayCase: return e.showcaseElement;
+                case ItemDestination.AfterhourBag: return e.afterhourInventory;
+                default: return e.invElement;
+            }
+        }
+
+        /// <summary>The place as the Put in list shows it, in lower case for sentences.</summary>
+        internal static string DestinationName(ItemDestination d)
+        {
+            switch (d)
+            {
+                case ItemDestination.FrontCounter: return "the front counter";
+                case ItemDestination.BackCounter: return "the back counter";
+                case ItemDestination.DisplayCase: return "the display case";
+                case ItemDestination.AfterhourBag: return "the night bag";
+                default: return "your bag";
             }
         }
 
@@ -324,19 +364,32 @@ namespace NamelessToolkit.Game
             if (!InRun) { error = "No run is loaded."; return false; }
             if (count < 1 || count > 999) { error = "Count must be between 1 and 999."; return false; }
             if (!DirectoryMaster.GetIdentifierList<GameItem>().Contains(itemId)) { error = "Unknown item id '" + itemId + "'."; return false; }
+            int made = 0, toBag = 0;
             for (int i = 0; i < count; i++)
             {
                 GameItem item = ModHelper.SpawnItem(itemId);
-                if (item == null) { error = "The game could not create '" + itemId + "'."; return false; }
+                if (item == null) { error = "The game could not create '" + itemId + "'."; break; }
                 if (options != null && !options.IsDefault)
                 {
                     string n = ApplySpawnOptions(item, options, out error);
+                    if (error != null) { try { item.Destroy(); } catch { } break; }
                     if (i == 0) note = n;
                 }
-                Place(item, destination);
-                if (error != null) return false;
+                if (!Place(item, destination, out bool inBag))
+                {
+                    error = "There was no room " + (destination != ItemDestination.Inventory ? "in " + DestinationName(destination) + " or your bag" : "in your bag") + " for more.";
+                    break;
+                }
+                made++;
+                if (inBag) toBag++;
             }
-            return true;
+            if (error != null && made > 0) error = "Spawned only " + made + " of " + count + ". " + error;
+            if (toBag > 0)
+            {
+                string bagNote = toBag + " went to your bag because " + DestinationName(destination) + " was full.";
+                note = note == null ? bagNote : note + " " + bagNote;
+            }
+            return error == null;
         }
 
         /// <summary>Applies the item giver's choices to one new item. Returns a note about what it couldn't take, or null.</summary>
@@ -372,8 +425,9 @@ namespace NamelessToolkit.Game
             if (e == null) yield break;
             yield return ("Bag", e.invElement);
             yield return ("Front counter", e.frontInvinvElement);
-            yield return ("Back counter", e.backInvinvElementCounter);
-            yield return ("Back room", e.backInvinvElement);
+            yield return ("Back counter", e.backInvinvElement);
+            // While the player is out after hours the game moves the back counter's items into this hidden grid.
+            yield return ("Back counter (held while you're out)", e.backInvinvElementCounter);
             yield return ("Display case", e.showcaseElement);
             yield return ("Documents", e.docInvElement);
             yield return ("Trash", e.trashInvElement);
@@ -478,7 +532,8 @@ namespace NamelessToolkit.Game
             switch (place)
             {
                 case "Front counter": return ItemDestination.FrontCounter;
-                case "Back counter": return ItemDestination.BackCounter;
+                case "Back counter":
+                case "Back counter (held while you're out)": return ItemDestination.BackCounter;
                 case "Display case": return ItemDestination.DisplayCase;
                 case "Night bag": return ItemDestination.AfterhourBag;
                 default: return ItemDestination.Inventory;
@@ -548,19 +603,17 @@ namespace NamelessToolkit.Game
                 try { copy = CopyTree(it); }
                 catch (Exception e) { error = "The game could not copy this item: " + e.Message; break; }
                 if (copy == null) { error = "The game could not copy this item."; break; }
-                Place(copy, dest);
-                if (copy.parentInventory == null && dest != ItemDestination.Inventory) { ModHelper.MoveItemToInventory(copy); inBag = true; }
-                if (copy.parentInventory == null)
+                if (!Place(copy, dest, out bool toBag))
                 {
-                    try { copy.Destroy(); } catch { }
                     error = made == 0 ? "There is no room for the copy." : "There was room for only " + made + " of the copies.";
                     break;
                 }
+                if (toBag) inBag = true;
                 made++;
             }
             if (made == 0) return false;
             string where = dest == ItemDestination.Inventory ? "your bag"
-                : inBag ? item.Location.ToLowerInvariant() + " and your bag" : item.Location.ToLowerInvariant();
+                : inBag ? DestinationName(dest) + " and your bag" : DestinationName(dest);
             note = "Made " + made + (made == 1 ? " copy" : " copies") + " of " + item.Name + " in " + where
                 + ". If the place had a matching stack, the game may have added to it.";
             log.Log("Duplicated " + item.Name + " (" + item.Id + ") x" + made + " into " + where + ".");
@@ -698,10 +751,13 @@ namespace NamelessToolkit.Game
         }
 
         public int UnlockAllFeatures(string groupOrNull, out List<string> problems)
+            => UnlockAllFeatures(groupOrNull, null, out problems);
+
+        public int UnlockAllFeatures(string groupOrNull, ICollection<string> onlyKeys, out List<string> problems)
         {
             problems = new List<string>();
             if (!InRun) { problems.Add("No run is loaded."); return 0; }
-            return FeatureUnlocks.UnlockAll(groupOrNull, out problems);
+            return FeatureUnlocks.UnlockAll(groupOrNull, onlyKeys, out problems);
         }
 
         // ---------------- Credits ----------------

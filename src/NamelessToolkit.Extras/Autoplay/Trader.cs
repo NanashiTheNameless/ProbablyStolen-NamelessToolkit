@@ -256,8 +256,10 @@ namespace NamelessToolkit.Extras.Autoplay
             if (AiMode && aiPercent == null && !waiting)
             {
                 string q = HaggleQuestion(lines, ps, c, buying, bm);
+                var askedFor = client;
                 bool asked = ExtrasEntry.Agent != null && ExtrasEntry.Agent.TryAskTrade(q, answer =>
                 {
+                    if (!ReferenceEquals(askedFor, client)) return; // that customer has gone; the answer was about them
                     waiting = false;
                     aiPercent = ParsePercent(answer) ?? -1; // -1: unusable, fall back to the rules
                 });
@@ -359,8 +361,10 @@ namespace NamelessToolkit.Extras.Autoplay
                 sb.AppendLine(buying ? "Reply with only the numbers of the items to buy, separated by commas, or none."
                                      : "Reply with only the numbers of the items to sell, separated by commas, or none.");
                 int count = lines.Count;
+                var askedFor = client;
                 bool asked = ExtrasEntry.Agent != null && ExtrasEntry.Agent.TryAskTrade(sb.ToString(), answer =>
                 {
+                    if (!ReferenceEquals(askedFor, client)) return; // that customer has gone; the answer was about them
                     waiting = false;
                     aiPicks = ParsePicks(answer, count) ?? new List<int> { -1 };
                 });

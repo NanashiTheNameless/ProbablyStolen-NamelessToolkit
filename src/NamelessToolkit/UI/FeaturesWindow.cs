@@ -29,6 +29,8 @@ namespace NamelessToolkit.UI
                         || (f.Detail ?? "").IndexOf(featureFilter, StringComparison.OrdinalIgnoreCase) >= 0))
                 .ToList();
             int locked = shown.Count(f => f.InUnlockAll && !f.Unlocked && f.Blocked == null);
+            // With a filter, Unlock all covers only what the list shows.
+            List<string> onlyKeys = featureFilter.Length == 0 ? null : shown.Select(f => f.Key).ToList();
 
             var b = Win(FeaturesId, "Unlock features")
                 .Sized(FeaturesId, 820, 860).SetDraggable(true).SetCloseOnEscape(true)
@@ -38,7 +40,7 @@ namespace NamelessToolkit.UI
                     .AddInput("Filter", featureFilter, OnEnter(v => featureFilter = v ?? "", OpenFeatures))
                     .AddButton("Search", OpenFeatures)
                 .End()
-                .AddButton("Unlock all " + locked + (group == null ? "" : " in " + group), () => ConfirmUnlockAll(group, locked));
+                .AddButton("Unlock all " + locked + (group == null ? "" : " in " + group), () => ConfirmUnlockAll(group, locked, onlyKeys));
             b.Last.SetInteractable(locked > 0);
             b.BeginScrollFlexible(420);
             string lastGroup = null;
@@ -61,18 +63,18 @@ namespace NamelessToolkit.UI
             b.End().Show();
         }
 
-        private static void ConfirmUnlockAll(string group, int count)
+        private static void ConfirmUnlockAll(string group, int count, List<string> onlyKeys)
         {
             Win(FeaturesConfirmId, "Unlock all?")
                 .Sized(FeaturesConfirmId, 600, 420).Center().SetCloseOnEscape(true)
-                .AddHeader("Unlock " + count + (group == null ? " features" : " in " + group) + "?")
+                .AddHeader("Unlock " + count + (group == null ? " features" : " in " + group) + (onlyKeys != null ? " that match the filter" : "") + "?")
                 .AddLabel("Each one is unlocked the way buying or reaching it would, for free. Some send visitors the next day or drop starter kits in your back room, and the phone contacts skip their first-call introductions. Repeatable network services and anything the game hides in this run are left out.")
                 .AddLabel("There is no undo except loading an earlier day.")
                 .BeginRow()
                     .AddButton("Unlock " + count, () =>
                     {
                         CustomUIManager.Instance.CloseWindow(FeaturesConfirmId);
-                        int n = Game.UnlockAllFeatures(group, out List<string> problems);
+                        int n = Game.UnlockAllFeatures(group, onlyKeys, out List<string> problems);
                         ModEntry.Log.Log("Unlocked " + n + " features.");
                         foreach (var p in problems) ModEntry.Log.Warning(p);
                         RunNextFrame(OpenFeatures);

@@ -47,7 +47,8 @@ namespace NamelessToolkit.Extras.Ai
                 a =>
                 {
                     var dest = Enum.TryParse((string)a["destination"] ?? "Inventory", true, out ItemDestination d) ? d : ItemDestination.Inventory;
-                    return game.SpawnItem((string)a["item_id"], (int?)a["count"] ?? 1, dest, out var err) ? "ok" : "error: " + err;
+                    return game.SpawnItem((string)a["item_id"], (int?)a["count"] ?? 1, dest, null, out var note, out var err)
+                        ? (note == null ? "ok" : "ok: " + note) : "error: " + err;
                 });
 
             Add("add_credits", "Add (or with a negative number remove) credits.",
@@ -217,7 +218,7 @@ namespace NamelessToolkit.Extras.Ai
                 var (name, a) = list[i];
                 string r;
                 try { r = tools[name].Run(a); } catch (Exception e) { r = "error: " + e.Message; }
-                if (r == "ok") ok++;
+                if (r == "ok" || r.StartsWith("ok:", StringComparison.Ordinal)) ok++;
                 results.Add($"{i + 1}. {name}: {r}");
             }
             return $"{ok} of {list.Count} changes applied\n" + string.Join("\n", results);

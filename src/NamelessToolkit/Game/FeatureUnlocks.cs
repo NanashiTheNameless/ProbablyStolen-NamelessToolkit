@@ -52,7 +52,7 @@ namespace NamelessToolkit.Game
                     if (wild != null && wild.phoneState != StorePhoneClient.PhoneState.Cooldown)
                     { wild.phoneState = StorePhoneClient.PhoneState.Regular; wild.dialedBefore = true; }
                     if (!GameBridge.OwnedItems().Any(p => p.item.identifier == "joe_card") && EmporiumEntry.Instance != null)
-                        GraphUtils.TryAcceptAll(EmporiumEntry.Instance.dossier, DirectoryMaster.Item("joe_card"));
+                        GraphUtils.TryAcceptAllOrDestroy(EmporiumEntry.Instance.dossier, DirectoryMaster.Item("joe_card"));
                 } },
             new Flag { Id = "newspaper", Name = "Newspaper", Detail = "The daily newspaper.",
                 IsOn = () => P.isNewspaperUnlocked, Turn = () => P.isNewspaperUnlocked = true },
@@ -153,15 +153,41 @@ namespace NamelessToolkit.Game
                     try { name = c.GetLocalizedDisplayName(); } catch { }
                     bool ready = c.phoneState == StorePhoneClient.PhoneState.Regular && c.dialedBefore;
                     bool cooling = c.phoneState == StorePhoneClient.PhoneState.Cooldown;
+                    string blocked = PhoneBlocked(kv.Key);
                     list.Add(new FeatureInfo
                     {
                         Key = "phone:" + kv.Key, Group = GroupPhone, Name = GameBridge.Clean(name) + " (" + kv.Key + ")",
                         Detail = "Now: " + c.phoneState + (cooling ? ", " + c.currentCooldown + " days until they answer again" : "")
-                            + "\nMakes them answer as a regular contact, skipping their first-call introduction, the way the game's skip-intro and the Supplier connection perk do. A contact on cooldown answers again right away.",
-                        Unlocked = ready, Button = cooling ? "End cooldown" : "Make callable", InUnlockAll = !cooling,
+                            + "\nMakes them answer as a regular contact, skipping their first-call introduction, the way the game's skip-intro and the Supplier connection perk do. A contact on cooldown answers again right away."
+                            + PhoneNote(kv.Key),
+                        Unlocked = ready, Blocked = ready ? null : blocked, Button = cooling ? "End cooldown" : "Make callable", InUnlockAll = !cooling,
                     });
                 }
             return list;
+        }
+
+        // Odin (the Revolution's merchant) is the one contact the game turns off again by itself: calling him while
+        // the REV_BLACKLISTED reputation perk is on (Revolution reputation -40 or lower) makes him hang up and sets
+        // his phone back to not answering. The perk follows the reputation, so raising it above -40 clears it.
+        private static string PhoneBlocked(long number)
+        {
+            if (number != StorePhoneClient.REV_MERCHANT_NUMBER) return null;
+            try
+            {
+                if (StoreReputation.IsPerkUnlocked("REV_BLACKLISTED"))
+                    return "Revolution reputation is -40 or lower, so Odin hangs up and stops answering again when you call. Raise it above -40 in Credits and reputation first, or turn on unsafe value edits to do it anyway.";
+            }
+            catch { }
+            return null;
+        }
+
+        private static string PhoneNote(long number)
+        {
+            if (number != StorePhoneClient.REV_MERCHANT_NUMBER) return "";
+            string note = "\nOdin only visits after a call where you pick the $ answer, two days later. He turns calls down during a crackdown, and reporting him turns his phone off again.";
+            try { if (StartingPerk.IsKnownSnitch()) note += "\nThis run's Known Snitch starting perk keeps wanted customers, Odin included, from visiting at all."; }
+            catch { }
+            return note;
         }
 
         private static List<string> MissingPrerequisites(NetworkUpgrade u)
@@ -226,6 +252,8 @@ namespace NamelessToolkit.Game
                     case "phone":
                         if (!long.TryParse(id, out long number) || !P.PhoneClientDict.TryGetValue(number, out var c) || c == null)
                         { error = "No phone contact " + id + "."; return false; }
+                        string pb = PhoneBlocked(number);
+                        if (pb != null && !UnsafeEdits.Active) { error = pb; return false; }
                         c.currentCooldown = 0;
                         c.phoneState = StorePhoneClient.PhoneState.Regular;
                         c.dialedBefore = true;
@@ -253,7 +281,10 @@ namespace NamelessToolkit.Game
         }
 
         /// <summary>Unlocks every feature in the group (or all groups when null) that is part of "unlock all".</summary>
-        internal static int UnlockAll(string groupOrNull, out List<string> problems)
+        internal static int UnlockAll(string groupOrNull, out List<string> problems) => UnlockAll(groupOrNull, null, out problems);
+
+        /// <summary>As UnlockAll, limited to the given keys when onlyKeys is not null (the list a filter shows).</summary>
+        internal static int UnlockAll(string groupOrNull, ICollection<string> onlyKeys, out List<string> problems)
         {
             problems = new List<string>();
             int n = 0;
@@ -261,7 +292,7 @@ namespace NamelessToolkit.Game
             foreach (var g in new[] { GroupStore, GroupNetwork, GroupServices, GroupPhone })
             {
                 if (groupOrNull != null && g != groupOrNull) continue;
-                foreach (var f in List().Where(x => x.Group == g && x.InUnlockAll && !x.Unlocked && x.Blocked == null))
+                foreach (var f in List().Where(x => x.Group == g && x.InUnlockAll && !x.Unlocked && x.Blocked == null && (onlyKeys == null || onlyKeys.Contains(x.Key))))
                 {
                     if (Unlock(f.Key, out var e)) n++;
                     else problems.Add(e);

@@ -54,6 +54,8 @@ namespace NamelessToolkit.Game
         IReadOnlyList<FeatureInfo> ListFeatures();
         bool UnlockFeature(string key, out string error);
         int UnlockAllFeatures(string groupOrNull, out List<string> problems);
+        /// <summary>Unlocks only the listed keys (still locked, not blocked) in the group, or in every group when it is null.</summary>
+        int UnlockAllFeatures(string groupOrNull, ICollection<string> onlyKeys, out List<string> problems);
 
         // Credits
         long GetCredits();

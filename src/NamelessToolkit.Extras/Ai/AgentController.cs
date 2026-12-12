@@ -78,7 +78,8 @@ namespace NamelessToolkit.Extras.Ai
                 for (int step = 0; step < Math.Max(1, maxStepsPerRequest()); step++)
                 {
                     AiResult res = null;
-                    yield return client.Complete(system, History, specs, r => res = r);
+                    yield return Guarded(client.Complete(system, History, specs, r => res = r),
+                        e => res = new AiResult { Ok = false, Error = e.Message });
                     if (res == null || !res.Ok) { OnTranscript?.Invoke("AI error: " + (res?.Error ?? "no answer")); yield break; }
 
                     History.Add(res.Message);
@@ -179,14 +180,8 @@ namespace NamelessToolkit.Extras.Ai
             {
                 var msgs = new List<AiMessage> { new AiMessage { Role = "user", Content = $"Goal: {AutoplayGoal}\n{question}" } };
                 AiResult res = null;
-                var inner = client.Complete(TradeSystem, msgs, null, r => res = r);
-                while (true)
-                {
-                    object cur;
-                    try { if (!inner.MoveNext()) break; cur = inner.Current; }
-                    catch (Exception e) { log.Warning("Autoplay trade question failed: " + e.Message); break; }
-                    yield return cur;
-                }
+                yield return Guarded(client.Complete(TradeSystem, msgs, null, r => res = r),
+                    e => res = new AiResult { Ok = false, Error = e.Message });
                 if (res != null && res.Ok) answer = (res.Message.Content ?? "").Trim();
                 else log.Warning("Autoplay trade question failed: " + (res?.Error ?? "no answer"));
             }
@@ -211,18 +206,38 @@ namespace NamelessToolkit.Extras.Ai
 
         private IEnumerator DecideRoutine(IDecisionPoint point)
         {
+            try { yield return Guarded(DecideInner(point), e => log.Warning("Autoplay decision failed: " + e.Message)); }
+            finally { Deciding = Math.Max(0, Deciding - 1); }
+        }
+
+        /// <summary>
+        /// Runs a coroutine and every coroutine it yields, one step at a time, so an error anywhere inside (a
+        /// bad address, an answer that can't be read) is caught and reported instead of stopping the caller,
+        /// which would leave Busy or Deciding set for good. Whatever is left open is disposed.
+        /// </summary>
+        private static IEnumerator Guarded(IEnumerator routine, Action<Exception> onError)
+        {
+            var stack = new Stack<IEnumerator>();
+            stack.Push(routine);
             try
             {
-                var inner = DecideInner(point);
-                while (true)
+                while (stack.Count > 0)
                 {
                     object cur;
-                    try { if (!inner.MoveNext()) break; cur = inner.Current; }
-                    catch (Exception e) { log.Warning("Autoplay decision failed: " + e.Message); break; }
+                    try
+                    {
+                        if (!stack.Peek().MoveNext()) { (stack.Pop() as IDisposable)?.Dispose(); continue; }
+                        cur = stack.Peek().Current;
+                    }
+                    catch (Exception e) { onError?.Invoke(e); yield break; }
+                    if (cur is IEnumerator nested) { stack.Push(nested); continue; }
                     yield return cur;
                 }
             }
-            finally { Deciding = Math.Max(0, Deciding - 1); }
+            finally
+            {
+                while (stack.Count > 0) { try { (stack.Pop() as IDisposable)?.Dispose(); } catch { } }
+            }
         }
 
         private IEnumerator DecideInner(IDecisionPoint point)
