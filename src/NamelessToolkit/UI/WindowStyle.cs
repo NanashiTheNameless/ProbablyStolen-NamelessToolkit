@@ -88,6 +88,7 @@ namespace NamelessToolkit.UI
         private const float MinFitScale = 0.5f;
         private static readonly Dictionary<string, int> fitPending = new Dictionary<string, int>(StringComparer.Ordinal);
         private static readonly HashSet<string> fitWarned = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly HashSet<string> fitLogged = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>Checks a window's size against its contents again over the next frames.</summary>
         internal static void RequestFit(string id)
@@ -137,17 +138,37 @@ namespace NamelessToolkit.UI
             if (scale <= 0f) scale = 1f;
             float current = w.Rect.sizeDelta.y;
 
-            // 1) From the layout: the frame's own parts (header, borders, padding) plus what the contents ask for.
-            float chrome = w.Rect.rect.height - content.rect.height;
-            bool stretched = chrome >= 0f && chrome <= 400f
-                && Mathf.Abs(content.anchorMin.y) < 0.001f && Mathf.Abs(content.anchorMax.y - 1f) < 0.001f;
-            float target = stretched ? chrome + ContentHeight(content, g) + 4f : current;
+            // 1) From the layout. When the frame stacks its header and content with a layout group (the game's
+            // window prefab does), the frame's own preferred height is exactly what it needs: header, padding and
+            // contents. Otherwise the frame's parts are measured as the gap between the frame and its content.
+            float need = ContentHeight(content, g);
+            float target;
+            bool measured;
+            string how;
+            var frameGroup = w.Rect.GetComponent<HorizontalOrVerticalLayoutGroup>();
+            if (frameGroup != null && frameGroup.enabled && frameGroup.childControlHeight)
+            {
+                target = Math.Max(LayoutUtility.GetPreferredHeight(w.Rect), LayoutUtility.GetMinHeight(w.Rect)) + 2f;
+                measured = target > need;
+                how = "frame layout";
+            }
+            else
+            {
+                float chrome = w.Rect.rect.height - content.rect.height;
+                measured = chrome >= 0f && chrome <= 400f;
+                target = measured ? chrome + need + 4f : current;
+                how = "frame gap " + chrome.ToString("0");
+            }
 
             // 2) From what is on screen: anything drawn below the window's bottom edge makes it grow by that much.
             // This also covers frames laid out differently from the in-run one.
             float overflow = Overflow(w.Rect, content);
             if (overflow > 1f) target = Math.Max(target, current + overflow + 4f);
-            if (!stretched && overflow <= 1f) return 0; // can't tell how much room the contents need: leave it
+            if (fitLogged.Add(id))
+                ModEntry.Log?.Log("Fitting " + id + ": window " + current.ToString("0") + ", contents " + need.ToString("0")
+                    + ", wants " + target.ToString("0") + " (" + how + (measured ? "" : ", not measurable") + "), overflow " + overflow.ToString("0")
+                    + ", scale " + scale.ToString("0.##") + ".");
+            if (!measured && overflow <= 1f) return 0; // can't tell how much room the contents need: leave it
 
             target = Math.Max(target, 120f);
             if (hasList && target <= current) return 0;
