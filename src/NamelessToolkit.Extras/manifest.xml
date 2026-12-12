@@ -3,7 +3,7 @@
   <ID>dev.namelessnanashi.NamelessToolkit.Extras</ID>
   <Name>Nameless Toolkit Extras: AI helper, achievements and data wipe</Name>
   <Author>NanashiTheNameless</Author>
-  <ModVersion>0.0.3</ModVersion>
+  <ModVersion>0.0.4</ModVersion>
   <Description>Add-on for Nameless Toolkit. Adds the optional bring-your-own AI helper and autoplay (network: talks only to the AI address you set), buttons that unlock the game's Steam achievements through the game's own code (each one asks first, and Steam can't undo them), and a button that deletes all of the game's saves and settings after five confirmations (files: the game marks any save-file deletion as file access; this add-on only lists and deletes the game's own save files and settings in its save folder, and touches nothing else on your computer). These are kept apart so the toolkit itself needs no permissions and can't touch your Steam account.</Description>
   <GameVersions>
     <Version>1.0.0 - 1.0.1</Version>
