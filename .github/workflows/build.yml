@@ -3,7 +3,9 @@
 # scripts/pack-game-refs.sh (secrets GAME_REFS_URL, GAME_REFS_PASSWORD, optional GAME_REFS_AUTH), or from an
 # installed game on a self-hosted runner (repository variable GAME_DIR). See README.md.
 # Each push to main also replaces the Nightly-Rolling prerelease with the new build: both mods in one zip and
-# each mod on its own, with no version in the file names. Only the mod files are uploaded, never game DLLs.
+# each mod on its own, with no version in the file names. A v* tag (pushed, or made by publishing a release on
+# GitHub) adds the same three zips, named with the tag, to the release for that tag, making the release if needed.
+# Only the mod files are uploaded, never game DLLs.
 name: Build
 
 on:
@@ -59,11 +61,17 @@ jobs:
             out/scan-*.txt
           if-no-files-found: error
 
-      - name: Keep the release copies for the Nightly-Rolling job
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Check the tag matches the mod version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/NamelessToolkit/NamelessToolkit.csproj | head -n1)"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || echo "::warning::Tag $GITHUB_REF_NAME does not match the mod version $v in NamelessToolkit.csproj."
+
+      - name: Keep the release copies for the release jobs
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-rolling-assets
+          name: release-assets
           path: out/release/*.zip
           if-no-files-found: error
           retention-days: 1
@@ -85,7 +93,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: nightly-rolling-assets
+          name: release-assets
           path: assets
 
       - name: Replace the Nightly-Rolling release
@@ -107,3 +115,32 @@ jobs:
             --prerelease \
             --title "$TAG" \
             --notes "Latest build of main (commit ${GITHUB_SHA::7}, $(date -u '+%Y-%m-%d %H:%M UTC')). ProbablyStolen-NamelessToolkit.zip has both mods; NamelessToolkit.zip and NamelessToolkitExtras.zip have one each. Unzip into the game's Mods folder."
+
+  version-release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: assets
+
+      - name: Add the zips to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir named
+          for f in assets/*.zip; do cp "$f" "named/$(basename "$f" .zip)-$TAG.zip"; done
+          ls -l named
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" named/*.zip --clobber
