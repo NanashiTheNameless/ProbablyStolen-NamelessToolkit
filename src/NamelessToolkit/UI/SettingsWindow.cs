@@ -96,12 +96,10 @@ namespace NamelessToolkit.UI
             AddSections(b, atBottom: true);
             b.End();
 
-            b.AddSeparator()
-             .BeginRow()
-                .AddButton("Open toolkit", Open)
-                .AddButton("Close", () => CustomUIManager.Instance.CloseWindow(SettingsId))
+            b.AddSeparator().BeginRow();
+            if (inRun) b.AddButton("Open toolkit", Open);
+            b.AddButton("Close", () => CustomUIManager.Instance.CloseWindow(SettingsId))
              .End();
-            if (!inRun) b.AddLabel("The editors need a loaded save. Settings work anywhere.");
             b.Show();
         }
 

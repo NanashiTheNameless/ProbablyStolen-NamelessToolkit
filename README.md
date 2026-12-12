@@ -1,6 +1,6 @@
 # Nameless Toolkit for Probably Stolen
 
-Two mods. Press Ctrl+M in the game to open the toolkit (the key can be changed in Settings).
+Two mods. Load a save and press Ctrl+M to open the toolkit (the key can be changed in Settings). Settings also open from the gear next to the toolkit on the Mods screen, before a save is loaded.
 
 ## Nameless Toolkit
 
@@ -35,7 +35,7 @@ Achievement unlocks and Delete all game data can't be undone.
 1. Close the game.
 2. Unzip `ProbablyStolen-NamelessToolkit.zip` (both mods) into `<game folder>/Mods/`, or `NamelessToolkit.zip` for the toolkit alone.
 3. Start the game, open Mods, enable Nameless Toolkit, then Extras if you want it, and restart.
-4. Press Ctrl+M to open the toolkit.
+4. Load a save and press Ctrl+M to open the toolkit.
 
 ## License
 

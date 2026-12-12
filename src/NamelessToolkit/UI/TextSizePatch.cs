@@ -142,14 +142,7 @@ namespace NamelessToolkit.UI
 
         private static readonly List<(string window, CustomUIElement el, int frame)> Pending = new List<(string, CustomUIElement, int)>();
 
-        private const int MeasureFrames = 3;     // a measured label is checked again this many frames
-        private const int MeasureGiveUp = 60;    // a label that never gets a width is dropped after this
-
-        /// <summary>
-        /// Called every frame by the hotkey poll: measures labels added in the last frames. A label whose width
-        /// isn't known yet (its window not laid out) is kept and tried again. When a label's height changes, its
-        /// window is checked against its contents again.
-        /// </summary>
+        /// <summary>Called every frame by the hotkey poll: measures labels added one to three frames ago.</summary>
         internal static void ProcessDeferred()
         {
             if (Pending.Count == 0) return;
@@ -160,57 +153,37 @@ namespace NamelessToolkit.UI
                 var (window, el, frame) = Pending[i];
                 int age = now - frame;
                 if (age < 1) continue;
-                if (el == null || !el.IsAlive || age > MeasureGiveUp) { Pending.RemoveAt(i); continue; }
-                int r;
-                try { r = Measure(el); }
-                catch (Exception e) { ModEntry.Log?.Warning("Could not measure a label: " + e.Message); Pending.RemoveAt(i); continue; }
-                if (r > 0) touched.Add(window);
-                if (r >= 0 && age >= MeasureFrames) Pending.RemoveAt(i);
+                if (el == null || !el.IsAlive || age > 3) { Pending.RemoveAt(i); continue; }
+                try { if (Measure(el)) touched.Add(window); }
+                catch (Exception e) { ModEntry.Log?.Warning("Could not measure a label: " + e.Message); Pending.RemoveAt(i); }
             }
             foreach (string id in touched)
             {
                 var w = CustomUIManager.Instance != null ? CustomUIManager.Instance.GetWindow(id) : null;
                 if (w != null && w.IsAlive && w.Rect != null) LayoutRebuilder.MarkLayoutForRebuild(w.Rect);
-                EditorWindow.RequestFit(id);
             }
         }
 
-        /// <summary>
-        /// Sets the label's preferred height to what its text needs at its current width.
-        /// 1 if it changed, 0 if it already fit, -1 if the label has no width yet.
-        /// </summary>
-        private static int Measure(CustomUIElement el)
+        /// <summary>Sets the label's preferred height to what its text needs at its current width. True if it changed.</summary>
+        private static bool Measure(CustomUIElement el)
         {
             TextMeshProUGUI tmp = el.text;
             RectTransform root = el.Rect;
-            if (tmp == null || root == null) return 0;
+            if (tmp == null || root == null) return false;
             RectTransform textRect = tmp.rectTransform;
             float width = textRect.rect.width;
-            if (width < 8f) return -1;
+            if (width < 8f) return false;
             float needed = tmp.GetPreferredValues(tmp.text, width, 0f).y;
-            // Some of the game's label parts (the larger main-menu ones) keep their text in a box of fixed height,
-            // so wrapped lines spill above and below the label. Such a box is stretched to the label's full
-            // height, so it grows with it.
-            bool changed = false;
-            if (textRect != root && textRect.parent == root && needed > textRect.rect.height + 1f
-                && !(Mathf.Abs(textRect.anchorMin.y) < 0.001f && Mathf.Abs(textRect.anchorMax.y - 1f) < 0.001f))
-            {
-                textRect.anchorMin = new Vector2(textRect.anchorMin.x, 0f);
-                textRect.anchorMax = new Vector2(textRect.anchorMax.x, 1f);
-                textRect.offsetMin = new Vector2(textRect.offsetMin.x, 0f);
-                textRect.offsetMax = new Vector2(textRect.offsetMax.x, 0f);
-                changed = true;
-            }
             // Space the prefab keeps around the text, when the text sits on a child. Capped so a text object that
             // doesn't stretch with its label can't make the label grow on every pass.
             float padding = textRect == root ? 0f : Mathf.Clamp(root.rect.height - textRect.rect.height, 0f, 16f);
             float target = Mathf.Ceil(needed + padding + 2f);
             LayoutElement le = root.GetComponent<LayoutElement>();
             if (le == null) le = root.gameObject.AddComponent<LayoutElement>();
-            if (Math.Abs(le.preferredHeight - target) < 1f && Math.Abs(le.minHeight - target) < 1f) return changed ? 1 : 0;
+            if (Math.Abs(le.preferredHeight - target) < 1f && Math.Abs(le.minHeight - target) < 1f) return false;
             le.preferredHeight = target;
             le.minHeight = target;
-            return 1;
+            return true;
         }
 
         /// <summary>

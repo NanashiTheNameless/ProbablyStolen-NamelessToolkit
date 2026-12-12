@@ -76,23 +76,23 @@ namespace NamelessToolkit.UI
         public static void Open()
         {
             if (CustomUIManager.Instance == null) { ModEntry.Log.Warning("The game's UI isn't ready, so the toolkit can't open yet."); return; }
-            bool inRun = Game.InRun;
+            // The toolkit menu is only for a loaded save. Before that, its settings open from the gear on the
+            // Mods screen or All settings in Options.
+            if (!Game.InRun) { ModEntry.Log.Log("Load a save to open the toolkit menu. Its settings are in the gear on the Mods screen."); return; }
 
             var b = Win(MainId, "Nameless Toolkit")
                 .Sized(MainId, 440, 560).SetDraggable(true).SetCloseOnEscape(true);
-            if (!inRun) b.AddWarning("Load a save to use the editors. Settings work now.");
-            RunButton(b, "Items", OpenItems, inRun);
-            RunButton(b, "Your items: edit and delete", OpenOwned, inRun);
-            RunButton(b, "Credits and reputation", OpenMoney, inRun);
-            RunButton(b, "Customers and night events", OpenEncounters, inRun);
-            RunButton(b, "Perks", OpenPerks, inRun);
-            RunButton(b, "Unlock features", OpenFeatures, inRun);
-            RunButton(b, "Game data", OpenData, inRun);
+            RunButton(b, "Items", OpenItems);
+            RunButton(b, "Your items: edit and delete", OpenOwned);
+            RunButton(b, "Credits and reputation", OpenMoney);
+            RunButton(b, "Customers and night events", OpenEncounters);
+            RunButton(b, "Perks", OpenPerks);
+            RunButton(b, "Unlock features", OpenFeatures);
+            RunButton(b, "Game data", OpenData);
             foreach (var extra in ToolkitApi.MenuButtons)
             {
                 var add = extra;
                 b.AddButton(add.Label, () => { try { add.Open(); } catch (Exception e) { ModEntry.Log.Warning(add.Label + " failed to open: " + e.Message); } });
-                if (add.NeedsRun) { b.Last.SetInteractable(inRun); if (!inRun) b.WithTooltip("Load a save first."); }
             }
             b.AddButton("Settings", OpenSettings)
              .AddSeparator();
@@ -102,12 +102,7 @@ namespace NamelessToolkit.UI
             b.AddButton("Close all", CloseAll).Show();
         }
 
-        private static void RunButton(CustomUIBuilder b, string label, Action open, bool inRun)
-        {
-            b.AddButton(label, open);
-            b.Last.SetInteractable(inRun);
-            if (!inRun) b.WithTooltip("Load a save first.");
-        }
+        private static void RunButton(CustomUIBuilder b, string label, Action open) => b.AddButton(label, open);
 
         // ---------------- Unsafe value edits ----------------
 

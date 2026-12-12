@@ -43,8 +43,8 @@ namespace NamelessToolkit
             Step("Options section", AddOptions);
             Step("debug menu entry", () => ModHelper.AddDebugFunction(ModId, ModHelper.DEBUG_CATEGORY_SPECIAL, "Nameless Toolkit", EditorWindow.Open, tall: true));
             Step("game hooks", () => ModHook.OnGameLoadedNormal += OnGameLoaded);
-            Log.Log("Enabled. Open it from Options, Nameless Toolkit, on the main menu or in a run"
-                + (Hotkey != KeyCode.None ? ", or press " + HotkeyName() : "") + ".");
+            Log.Log("Enabled. In a loaded save, open it"
+                + (Hotkey != KeyCode.None ? " with " + HotkeyName() + " or" : "") + " from Options, Nameless Toolkit. Its settings are in the gear on the Mods screen.");
         }
 
         private void Step(string what, System.Action action)

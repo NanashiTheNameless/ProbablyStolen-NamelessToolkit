@@ -5,8 +5,9 @@ using UnityEngine;
 namespace NamelessToolkit.UI
 {
     /// <summary>
-    /// Puts "Open editor", "All settings" and "Unbind key" buttons in the game's own Options window, under the
-    /// toolkit's key binding. All settings opens the same settings screen as the toolkit and the Mods gear. The Options window opens from the main menu and, during a run, from Escape, Options.
+    /// Puts "Open editor" (in a loaded save only), "All settings" and "Unbind key" buttons in the game's own Options
+    /// window, under the toolkit's key binding. All settings opens the same settings screen as the toolkit and the
+    /// Mods gear. The Options window opens from the main menu and, during a run, from Escape, Options.
     /// The game's loader applies this patch (PatchAll on the mod assembly) and removes it with the mod.
     /// </summary>
     [HarmonyPatch(typeof(GameOptionUIManager), "BuildEntry")]
@@ -22,7 +23,8 @@ namespace NamelessToolkit.UI
                 builder.BeginRow(4f, TextAnchor.MiddleLeft);
                 builder.AddLabel("Toolkit");
                 builder.AddFlexibleSpace();
-                builder.AddButton("Open editor", OpenEditor, ModEntry.ModId + "_open");
+                // The toolkit menu only opens in a loaded save, so the title screen's Options leaves it out.
+                if (ModEntry.Game != null && ModEntry.Game.InRun) builder.AddButton("Open editor", OpenEditor, ModEntry.ModId + "_open");
                 builder.AddButton("All settings", OpenSettings, ModEntry.ModId + "_settings");
                 builder.AddButton("Unbind key", Unbind, ModEntry.ModId + "_unbind");
                 builder.Last.SetInteractable(ModEntry.Hotkey != KeyCode.None);
