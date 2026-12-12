@@ -144,3 +144,103 @@ jobs:
             gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
           fi
           gh release upload "$TAG" named/*.zip --clobber
+
+  # Updates the two Steam Workshop items from the release zip. Runs only for v* tags pushed to this repository,
+  # never for branches, Nightly-Rolling, pull requests or forks. It only updates items already listed in
+  # workshop/ids; the first upload is made by hand (scripts/workshop-upload.sh --help). Its secrets live in the
+  # steam-workshop environment. If they are not set, the job is skipped with a notice. A failure here does not
+  # affect the release or its zips, which are uploaded by version-release.
+  workshop:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'NanashiTheNameless/ProbablyStolen-NamelessToolkit'
+    runs-on: ubuntu-latest
+    environment: steam-workshop
+    permissions:
+      contents: read
+    concurrency:
+      group: steam-workshop
+      cancel-in-progress: false
+    steps:
+      - name: Check the Steam secrets
+        id: secrets
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STEAM_USERNAME" ] && [ -z "$STEAM_CONFIG_VDF" ]; then
+            echo "::notice::Steam Workshop upload skipped: STEAM_USERNAME and STEAM_CONFIG_VDF are not set in the steam-workshop environment."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ -n "$STEAM_USERNAME" ] || { echo "::error::STEAM_USERNAME is missing from the steam-workshop environment."; exit 1; }
+          [ -n "$STEAM_CONFIG_VDF" ] || { echo "::error::STEAM_CONFIG_VDF is missing from the steam-workshop environment."; exit 1; }
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.run == 'true'
+
+      - uses: actions/download-artifact@v8
+        if: steps.secrets.outputs.run == 'true'
+        with:
+          name: release-assets
+          path: assets
+
+      - name: Install SteamCMD
+        if: steps.secrets.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lib32gcc-s1
+          mkdir -p "$RUNNER_TEMP/steamcmd"
+          curl -sSfL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C "$RUNNER_TEMP/steamcmd"
+
+      - name: Restore the saved Steam login
+        if: steps.secrets.outputs.run == 'true'
+        env:
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # The secret is a small tar made by scripts/workshop-upload.sh --write-ci-secret, holding SteamCMD's saved
+          # login under steamcmd/ (SteamCMD's folder) or home/ (the home folder SteamCMD was run with).
+          login="$RUNNER_TEMP/steamlogin"
+          home="$RUNNER_TEMP/steamhome"
+          mkdir -p "$login/x" "$home"
+          if ! printf '%s' "$STEAM_CONFIG_VDF" | base64 -d > "$login/login.tgz" 2>/dev/null \
+             || ! tar -tvzf "$login/login.tgz" > "$login/list" 2>/dev/null; then
+            echo "::error::STEAM_CONFIG_VDF is not in the expected format. Make it again with scripts/workshop-upload.sh --write-ci-secret."
+            exit 1
+          fi
+          # Only plain files and folders under steamcmd/ or home/, with no .. in their paths.
+          while read -r perms _ _ _ _ name; do
+            case "$perms" in -*|d*) ;; *) echo "::error::STEAM_CONFIG_VDF holds a link or special file."; exit 1 ;; esac
+            case "$name" in
+              ./|./steamcmd|./steamcmd/*|./home|./home/*) ;;
+              *) echo "::error::STEAM_CONFIG_VDF holds an unexpected path."; exit 1 ;;
+            esac
+            case "$name" in *..*) echo "::error::STEAM_CONFIG_VDF holds an unexpected path."; exit 1 ;; esac
+          done < "$login/list"
+          tar -xzf "$login/login.tgz" -C "$login/x" --no-same-owner --no-same-permissions
+          [ ! -d "$login/x/steamcmd" ] || cp -R "$login/x/steamcmd/." "$RUNNER_TEMP/steamcmd/"
+          [ ! -d "$login/x/home" ] || cp -R "$login/x/home/." "$home/"
+          rm -rf "$login"
+
+      - name: Upload to the Steam Workshop
+        if: steps.secrets.outputs.run == 'true'
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          bash scripts/workshop-upload.sh \
+            --user "$STEAM_USERNAME" \
+            --steamcmd "$RUNNER_TEMP/steamcmd/steamcmd.sh" \
+            --steam-home "$RUNNER_TEMP/steamhome" \
+            --from-zip assets/ProbablyStolen-NamelessToolkit.zip \
+            --update-only --no-login-prompt \
+            --changenote "Version ${TAG#v}"
+
+      - name: Remove the Steam login
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/steamcmd" "$RUNNER_TEMP/steamhome" "$RUNNER_TEMP/steamlogin"

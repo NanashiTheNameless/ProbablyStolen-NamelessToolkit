@@ -68,9 +68,21 @@ if [ "$SCAN" = 1 ]; then
 
   scan() { # <dll> <folder> <expected capabilities, comma separated> [extra ids]
     local log="$OUT/scan-$(basename "$1" .dll).txt" status=0
-    dotnet "$SCANNER" "$1" "$2" "$NAMES" ${4:+"$4"} > "$log" || status=$?
-    cat "$log"
-    [ "$status" -eq 0 ] || { echo "The scanner refused $(basename "$1") (exit $status)." >&2; exit 1; }
+    local err="$log.err"
+    dotnet "$SCANNER" "$1" "$2" "$NAMES" ${4:+"$4"} > "$log" 2> "$err" || status=$?
+    cat "$log"; cat "$err" >&2
+    if [ "$status" -ne 0 ]; then
+      # ScanCheck itself exits 2 when the scanner refuses the mod and 3 when it crashes. Anything else, such
+      # as 150 or 131, comes from dotnet failing to start it, usually because no suitable .NET runtime is there.
+      case "$status" in
+        2) echo "The game's scanner refused $(basename "$1") (see the reasons above)." >&2 ;;
+        3) echo "The scanner check crashed on $(basename "$1") (see above). The mod itself may be fine." >&2 ;;
+        *) echo "The scanner check could not start (dotnet exit $status), so $(basename "$1") was not scanned." >&2
+           echo "It needs the .NET 8 runtime or newer. Install one, or build with --no-scan to skip the check." >&2 ;;
+      esac
+      exit 1
+    fi
+    rm -f "$err"
     grep -q '^Hard flags: 0$' "$log" || { echo "$(basename "$1") has hard flags." >&2; exit 1; }
     local caps; caps="$(sed -n 's/^Capabilities: *//p' "$log")"
     [ "$caps" = "$3" ] || { echo "$(basename "$1") asks for '$caps', expected '$3'." >&2; exit 1; }

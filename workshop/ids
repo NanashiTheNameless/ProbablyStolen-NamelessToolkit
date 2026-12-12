@@ -1,0 +1,3 @@
+# Steam Workshop item IDs, written by scripts/workshop-upload.sh. Public numbers, safe to commit.
+core=3854674888
+extras=3854674998

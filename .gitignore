@@ -13,6 +13,8 @@ managed_names.txt
 managed.txt
 
 # Local settings and keys
+*.b64
+config.vdf
 *.user
 .vs/
 .vscode/
