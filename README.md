@@ -26,7 +26,7 @@ Needs Nameless Toolkit, and asks for the `network` and `files` permissions.
 - AI helper: chat with your own AI service (OpenAI, Anthropic, Gemini, Azure, OpenRouter, Ollama, LM Studio and others) that can look things up and make changes, asking you first by default
 - Autoplay: runs the shop day, buys, sells and haggles by fixed rules or by the AI, and answers dialogue choices, with a daily limit on AI answers
 - Unlock the game's Steam achievements, one at a time or all
-- Delete all game data: saves, the save list and the game's settings, after five confirmations
+- Delete all game data, at the bottom of Settings: saves, the save list and the game's settings, after five confirmations
 
 Achievement unlocks and Delete all game data can't be undone.
 

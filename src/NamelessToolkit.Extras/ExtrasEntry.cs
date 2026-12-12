@@ -43,7 +43,7 @@ namespace NamelessToolkit.Extras
             Step(() => WipeWindow.Register());
             Step(() => ToolkitApi.AddSettingsSection(ModId, AiSettingsSection.Build));
             Step(() => { ToolkitApi.Tick -= Autoplay.DayLoop.Tick; ToolkitApi.Tick += Autoplay.DayLoop.Tick; });
-            Log.Log("Enabled. The AI helper, Achievements and Delete all game data are in the Nameless Toolkit menu.");
+            Log.Log("Enabled. The AI helper and Achievements are in the Nameless Toolkit menu. Delete all game data is at the bottom of its settings.");
         }
 
         public void OnDisable()

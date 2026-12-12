@@ -85,17 +85,15 @@ namespace NamelessToolkit.UI
                  .AddToggle("Hold Ctrl with that key", ModEntry.HotkeyNeedsCtrl, v => { ModEntry.SetHotkeyCtrl(v); RefreshOpenWindows(); });
             }
 
-            // Sections added by other mods (the Extras add-on's AI helper and data tools).
-            foreach (var section in ToolkitApi.SettingsSections)
-            {
-                b.AddSeparator();
-                try { section.Build(b); }
-                catch (Exception e) { b.AddWarning("This section failed to load: " + e.Message); ModEntry.Log.Warning("A settings section failed: " + e); }
-            }
+            // Sections added by other mods (the Extras add-on's AI helper).
+            AddSections(b, atBottom: false);
 
             // Toolkit
             b.AddSeparator().AddHeader("Toolkit menu")
              .AddToggle("Show the hotkey line in the toolkit menu", ModEntry.Config.ShowHotkeyHint.Value, v => { ModEntry.Config.ShowHotkeyHint.Set(v); RefreshOpenWindows(); });
+
+            // Sections other mods asked to keep last (the Extras add-on's Delete all game data).
+            AddSections(b, atBottom: true);
             b.End();
 
             b.AddSeparator()
@@ -105,6 +103,17 @@ namespace NamelessToolkit.UI
              .End();
             if (!inRun) b.AddLabel("The editors need a loaded save. Settings work anywhere.");
             b.Show();
+        }
+
+        private static void AddSections(CustomUIBuilder b, bool atBottom)
+        {
+            foreach (var section in ToolkitApi.SettingsSections)
+            {
+                if (section.AtBottom != atBottom) continue;
+                b.AddSeparator();
+                try { section.Build(b); }
+                catch (Exception e) { b.AddWarning("This section failed to load: " + e.Message); ModEntry.Log.Warning("A settings section failed: " + e); }
+            }
         }
 
         private static void RescaleOpenWindows()

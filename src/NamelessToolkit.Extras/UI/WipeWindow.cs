@@ -23,7 +23,11 @@ namespace NamelessToolkit.Extras.UI
 
         internal static void Register()
         {
-            ToolkitApi.AddMenuButton(ExtrasEntry.ModId, "Delete all game data", Start);
+            // At the bottom of the toolkit's settings, away from the menu's everyday buttons.
+            ToolkitApi.AddSettingsSectionAtBottom(ExtrasEntry.ModId, b => b
+                .AddHeader("Delete all game data")
+                .AddLabel("Deletes every saved run, the save list and the game's settings. It asks five times before anything is deleted, and it can't be undone.")
+                .AddButton("Delete all game data", Start));
         }
 
         private static void Start()

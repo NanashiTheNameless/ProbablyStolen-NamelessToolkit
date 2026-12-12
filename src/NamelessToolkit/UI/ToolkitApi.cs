@@ -17,7 +17,7 @@ namespace NamelessToolkit
         public const string ToolkitModId = ModEntry.ModId;
 
         public sealed class MenuButton { public string Owner; public string Label; public Action Open; public bool NeedsRun; }
-        public sealed class SettingsSection { public string Owner; public Action<CustomUIBuilder> Build; }
+        public sealed class SettingsSection { public string Owner; public Action<CustomUIBuilder> Build; public bool AtBottom; }
 
         private static readonly List<MenuButton> buttons = new List<MenuButton>();
         private static readonly List<SettingsSection> sections = new List<SettingsSection>();
@@ -50,6 +50,15 @@ namespace NamelessToolkit
         public static void AddSettingsSection(string ownerModId, Action<CustomUIBuilder> build)
         {
             sections.Add(new SettingsSection { Owner = ownerModId, Build = build });
+        }
+
+        /// <summary>
+        /// Adds a section at the very bottom of the toolkit's settings screen, below the toolkit's own settings.
+        /// For actions that can't be undone, so they sit apart from everyday settings.
+        /// </summary>
+        public static void AddSettingsSectionAtBottom(string ownerModId, Action<CustomUIBuilder> build)
+        {
+            sections.Add(new SettingsSection { Owner = ownerModId, Build = build, AtBottom = true });
         }
 
         /// <summary>Removes everything an add-on registered. Call from its OnDisable.</summary>

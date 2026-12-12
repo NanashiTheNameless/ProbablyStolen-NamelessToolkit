@@ -70,16 +70,30 @@ namespace NamelessToolkit.UI
                 try { PlaceBesideMain(w, width * s); } catch (Exception e) { ModEntry.Log?.Warning("Could not place the window: " + e.Message); }
             }
             SquareCloseLater(id);
-            fitPending[id] = Time.frameCount;
+            RequestFit(id);
             return b;
         }
 
         // ---------------- Fit to content ----------------
-        // A window is built with a requested size before its contents exist, so a short window (the menu, a
-        // confirmation) came out taller than what it holds. For a few frames after it opens, once the labels
-        // have been measured, a window with no stretching list is resized to exactly its contents, keeping its
-        // top edge where it was. Windows with a scrolling list keep their size so the list has room.
+        // A window is built with a requested size before its contents exist, so it can come out taller or
+        // shorter than what it holds. The game's buttons and labels are also taller before a save is loaded
+        // (the main menu uses its larger menu-style parts), and text measurement can settle a few frames late.
+        // So after a window opens, and again whenever one of its labels is re-measured, the window is checked
+        // for a couple of seconds and resized to its contents, keeping its top edge where it was. A window with
+        // a scrolling list only grows (so the list keeps its room). If the contents won't fit on the screen at
+        // the window's size setting, a window without a list is scaled down until they do.
+        private const int FitEveryFrameFor = 12;   // frames after opening checked every frame
+        private const int FitCheckEvery = 10;      // then every this many frames
+        private const int FitFor = 150;            // and given up after this many frames
+        private const float MinFitScale = 0.5f;
         private static readonly Dictionary<string, int> fitPending = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static readonly HashSet<string> fitWarned = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>Checks a window's size against its contents again over the next frames.</summary>
+        internal static void RequestFit(string id)
+        {
+            if (!string.IsNullOrEmpty(id)) fitPending[id] = Time.frameCount;
+        }
 
         private static void ProcessFit()
         {
@@ -90,39 +104,126 @@ namespace NamelessToolkit.UI
             {
                 int age = now - fitPending[id];
                 if (age < 1) continue;
-                bool stop = age >= 6;
-                try { if (FitHeight(id)) SquareCloseLater(id); }
-                catch (Exception e) { ModEntry.Log?.Warning("Could not fit the window: " + e.Message); stop = true; }
-                if (stop) fitPending.Remove(id);
+                if (age > FitFor) { fitPending.Remove(id); continue; }
+                if (age > FitEveryFrameFor && age % FitCheckEvery != 0) continue;
+                try
+                {
+                    int r = FitHeight(id);
+                    if (r < 0) fitPending.Remove(id);       // window gone
+                    else if (r > 0) SquareCloseLater(id);  // moved or resized: place the close button again
+                }
+                catch (Exception e)
+                {
+                    fitPending.Remove(id);
+                    if (fitWarned.Add(id)) ModEntry.Log?.Warning("Could not fit the window " + id + " to its contents: " + e);
+                }
             }
         }
 
-        private static bool FitHeight(string id)
+        /// <summary>-1 if the window is gone, 0 if it already fits, 1 if it was resized.</summary>
+        private static int FitHeight(string id)
         {
             CustomUIWindow w = CustomUIManager.Instance != null ? CustomUIManager.Instance.GetWindow(id) : null;
-            if (w == null || !w.IsAlive || w.Rect == null || w.frame == null || w.frame.contentRoot == null) return false;
-            RectTransform content = w.frame.contentRoot;
+            if (w == null || !w.IsAlive || w.Rect == null || w.root == null) return -1;
+            RectTransform content = w.frame != null && w.frame.contentRoot != null ? w.frame.contentRoot : null;
+            if (content == null) return -1;
             VerticalLayoutGroup g = content.GetComponent<VerticalLayoutGroup>();
-            if (g == null) return false;
+
             LayoutRebuilder.ForceRebuildLayoutImmediate(w.Rect);
             if (PinHeights(content)) LayoutRebuilder.ForceRebuildLayoutImmediate(w.Rect);
-            g.CalculateLayoutInputVertical();
+
             bool hasList = content.GetComponentInChildren<ScrollRect>(true) != null;
-            float chrome = w.Rect.rect.height - content.rect.height;
-            if (chrome < 0f || chrome > 400f) return false;   // content isn't stretched to the frame: leave it
-            float scale = w.root != null ? w.root.transform.localScale.y : 1f;
+            float scale = w.root.transform.localScale.y;
             if (scale <= 0f) scale = 1f;
-            float target = Mathf.Clamp(chrome + g.preferredHeight + 4f, 120f, 1020f / scale);
             float current = w.Rect.sizeDelta.y;
-            // A window with a list keeps its size so the list has room, but grows when its fixed parts and the
-            // list's smallest height don't fit, so buttons and fields are never squashed or cut off.
-            if (hasList && target <= current) return false;
-            if (Mathf.Abs(target - current) < 2f) return false;
+
+            // 1) From the layout: the frame's own parts (header, borders, padding) plus what the contents ask for.
+            float chrome = w.Rect.rect.height - content.rect.height;
+            bool stretched = chrome >= 0f && chrome <= 400f
+                && Mathf.Abs(content.anchorMin.y) < 0.001f && Mathf.Abs(content.anchorMax.y - 1f) < 0.001f;
+            float target = stretched ? chrome + ContentHeight(content, g) + 4f : current;
+
+            // 2) From what is on screen: anything drawn below the window's bottom edge makes it grow by that much.
+            // This also covers frames laid out differently from the in-run one.
+            float overflow = Overflow(w.Rect, content);
+            if (overflow > 1f) target = Math.Max(target, current + overflow + 4f);
+            if (!stretched && overflow <= 1f) return 0; // can't tell how much room the contents need: leave it
+
+            target = Math.Max(target, 120f);
+            if (hasList && target <= current) return 0;
+            if (Mathf.Abs(target - current) < 2f) return 0;
+
+            // Keep it on the screen. A window without a list is scaled down so everything shows; one with a list
+            // stops at the screen's height and its list scrolls.
+            float room = ScreenRoom(w.Rect);
+            float newScale = scale;
+            if (target * scale > room)
+            {
+                if (!hasList) newScale = Math.Max(MinFitScale, room / target);
+                if (target * newScale > room) target = room / newScale;
+                if (fitWarned.Add(id))
+                    ModEntry.Log?.Log("The window " + id + " is taller than the screen at this window size, so it was "
+                        + (newScale < scale ? "made smaller to fit." : "cut to the screen's height and scrolls."));
+            }
+            if (Mathf.Abs(target - current) < 2f && Mathf.Abs(newScale - scale) < 0.001f) return 0;
+
             Vector2 pos = w.Rect.anchoredPosition;
-            pos.y += (1f - w.Rect.pivot.y) * (current - target) * scale;
+            pos.y += (1f - w.Rect.pivot.y) * (current * scale - target * newScale);
+            if (Mathf.Abs(newScale - scale) >= 0.001f) w.root.transform.localScale = new Vector3(newScale, newScale, 1f);
             w.Rect.sizeDelta = new Vector2(w.Rect.sizeDelta.x, target);
             w.Rect.anchoredPosition = pos;
-            return true;
+            return 1;
+        }
+
+        /// <summary>The height the window's contents need: the column's own figure, or the sum of its items if larger.</summary>
+        private static float ContentHeight(RectTransform content, VerticalLayoutGroup g)
+        {
+            float sum = 0f;
+            int n = 0;
+            for (int i = 0; i < content.childCount; i++)
+            {
+                var child = content.GetChild(i) as RectTransform;
+                if (child == null || !child.gameObject.activeSelf) continue;
+                var le = child.GetComponent<LayoutElement>();
+                if (le != null && le.ignoreLayout) continue;
+                sum += Math.Max(LayoutUtility.GetPreferredHeight(child), LayoutUtility.GetMinHeight(child));
+                n++;
+            }
+            if (g == null) return sum;
+            sum += g.padding.vertical + g.spacing * Math.Max(0, n - 1);
+            g.CalculateLayoutInputVertical();
+            return Math.Max(sum, g.preferredHeight);
+        }
+
+        /// <summary>How far, in the window's own units, its items reach below its content area or its bottom edge.</summary>
+        private static float Overflow(RectTransform window, RectTransform content)
+        {
+            float unit = Math.Abs(window.lossyScale.y);
+            if (unit < 1e-6f) return 0f;
+            content.GetWorldCorners(corners);
+            float limit = corners[0].y;                       // bottom of the content area
+            window.GetWorldCorners(corners);
+            limit = Math.Max(limit, corners[0].y + 12f * unit); // never closer than this to the frame's bottom
+            float lowest = float.MaxValue;
+            for (int i = 0; i < content.childCount; i++)
+            {
+                var child = content.GetChild(i) as RectTransform;
+                if (child == null || !child.gameObject.activeInHierarchy) continue;
+                var le = child.GetComponent<LayoutElement>();
+                if (le != null && le.ignoreLayout) continue;
+                child.GetWorldCorners(corners);
+                lowest = Math.Min(lowest, corners[0].y);
+            }
+            if (lowest == float.MaxValue) return 0f;
+            return Math.Max(0f, (limit - lowest) / unit);
+        }
+
+        /// <summary>The usable screen height in the window's parent's units.</summary>
+        private static float ScreenRoom(RectTransform window)
+        {
+            var parent = window.parent as RectTransform;
+            float h = parent != null ? parent.rect.height : 0f;
+            return h >= 300f ? h * 0.95f : 1020f;
         }
 
         /// <summary>
