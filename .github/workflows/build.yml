@@ -233,13 +233,15 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          url="https://github.com/${{ github.repository }}/releases/tag/$TAG"
+          note="[url=$url]Version $TAG[/url]"
           bash scripts/workshop-upload.sh \
             --user "$STEAM_USERNAME" \
             --steamcmd "$RUNNER_TEMP/steamcmd/steamcmd.sh" \
             --steam-home "$RUNNER_TEMP/steamhome" \
             --from-zip assets/ProbablyStolen-NamelessToolkit.zip \
             --update-only --no-login-prompt \
-            --changenote "Version ${TAG#v}"
+            --changenote "$note"
 
       - name: Remove the Steam login
         if: always()

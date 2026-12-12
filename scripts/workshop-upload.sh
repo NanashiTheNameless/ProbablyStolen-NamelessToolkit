@@ -33,7 +33,8 @@ What to upload
   --from-stage DIR      Folder holding NamelessToolkit/ and NamelessToolkitExtras/ (default: out/stage).
   --from-zip FILE       ProbablyStolen-NamelessToolkit.zip from a release instead.
   --only core|extras    Upload one item only.
-  --changenote TEXT     Change note shown on the Workshop page. Default: "Version <ModVersion>".
+  --changenote TEXT     Change note shown on the Workshop page. Default: "Version v<ModVersion>",
+                        linked to that version's GitHub release.
   --preview-core FILE   Preview image (png, jpg or gif) for the toolkit's item.
   --preview-extras FILE Preview image for the Extras item.
   --set-text            Also replace the title and description of existing items with the ones in
@@ -366,19 +367,22 @@ set_id() {
     "${core:-0}" "${extras:-0}" > "$IDS_FILE"
 }
 
+RELEASES_URL="https://github.com/NanashiTheNameless/ProbablyStolen-NamelessToolkit/releases/tag"
+
 vdf_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
 # ---------- Upload ----------
 LOGGED_IN=0
 upload() {
   local key="$1" folder="$2" mod_id="$3" preview="$4"
-  local content manifest version title desc note pid new=0 vdf log rc
+  local content manifest version title desc note url pid new=0 vdf log rc
   content="$(prepare "$folder" "$mod_id")"
   manifest="$content/manifest.xml"
   version="$(xml_value "$manifest" ModVersion)"
   title="$(xml_value "$manifest" Name | xml_unescape)"
   desc="$(xml_value "$manifest" Description | xml_unescape)"
-  note="${CHANGENOTE:-Version $version}"
+  url="$RELEASES_URL/v$version"
+  note="${CHANGENOTE:-[url=$url]Version v$version[/url]}"
   pid="$(get_id "$key")"; pid="${pid:-0}"
   if [ "$pid" = 0 ]; then
     new=1
