@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>dev.namelessnanashi.NamelessToolkit</ID>
+  <Name>Nameless Toolkit</Name>
+  <Author>NanashiTheNameless</Author>
+  <ModVersion>0.0.1</ModVersion>
+  <Description>In-game editor (items, credits, reputation, customers, events, endings) that reads its lists from the running game. Needs no permissions. The AI helper, Steam achievement unlocks and the delete-all-data button are in the separate Nameless Toolkit Extras add-on.</Description>
+  <GameVersions>
+    <Version>1.0.0 - 1.0.1</Version>
+  </GameVersions>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>NamelessToolkit.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Manifest>

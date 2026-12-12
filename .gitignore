@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+out/
+dist/
+
+# The game's and Unity's DLLs: never commit these.
+.gameref/
+*.dll
+*.tar.gz
+*.enc
+managed_names.txt
+managed.txt
+
+# Local settings and keys
+*.user
+.vs/
+.vscode/
+.idea/
+ModConfigs/
+*.env

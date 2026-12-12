@@ -1,0 +1,158 @@
+[
+  {
+    "key": "day",
+    "description": "Current day number. Shown only; changing it would desync rent, loans and story timers.",
+    "type": "StoreStation",
+    "member": "dayCounter",
+    "viaInstance": true,
+    "valueType": "int",
+    "readOnly": true
+  },
+  {
+    "key": "store.rent",
+    "description": "Weekly rent the landlord asks for.",
+    "type": "PlayerStore",
+    "member": "rentValue",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000000"
+  },
+  {
+    "key": "store.rent_extra",
+    "description": "Temporary rent added on top of the base rent.",
+    "type": "PlayerStore",
+    "member": "temporaryRent",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000000"
+  },
+  {
+    "key": "store.loan",
+    "description": "Amount owed on the current loan.",
+    "type": "PlayerStore",
+    "member": "loanValue",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "10000000"
+  },
+  {
+    "key": "store.attractiveness",
+    "description": "Base store attractiveness (game default 250). Higher brings more customers.",
+    "type": "PlayerStore",
+    "member": "baseStoreAttractiveness",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "10000"
+  },
+  {
+    "key": "store.garbage",
+    "description": "Garbage level in the store.",
+    "type": "PlayerStore",
+    "member": "garbageLevel",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "store.wild_favor",
+    "description": "Favor with Wild.",
+    "type": "PlayerStore",
+    "member": "wildFavor",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "-1000",
+    "max": "1000"
+  },
+  {
+    "key": "markup.retail",
+    "description": "Retail markup percent (game default 15).",
+    "type": "PlayerStore",
+    "member": "retailMarkup",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "markup.contraband_low",
+    "description": "Contraband markup percent, low tier (default 35).",
+    "type": "PlayerStore",
+    "member": "contrabandMarkupLow",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "markup.contraband_mid",
+    "description": "Contraband markup percent, mid tier (default 70).",
+    "type": "PlayerStore",
+    "member": "contrabandMarkupMid",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "markup.contraband_high",
+    "description": "Contraband markup percent, high tier (default 100).",
+    "type": "PlayerStore",
+    "member": "contrabandMarkupHigh",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "markup.contraband_critical",
+    "description": "Contraband markup percent, critical tier (default 150).",
+    "type": "PlayerStore",
+    "member": "contrabandMarkupCritial",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "1000"
+  },
+  {
+    "key": "penalty.foreclose_percent",
+    "description": "Percent of stock taken on foreclosure (default 50).",
+    "type": "PlayerStore",
+    "member": "foreclosePercentage",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "100"
+  },
+  {
+    "key": "penalty.contraband_fine_percent",
+    "description": "Percent fine when contraband is found (default 25).",
+    "type": "PlayerStore",
+    "member": "contrabandFinePercentage",
+    "viaInstance": true,
+    "valueType": "int",
+    "min": "0",
+    "max": "100"
+  },
+  {
+    "key": "store.power_on",
+    "description": "Whether the store has power.",
+    "type": "PlayerStore",
+    "member": "isPowerOn",
+    "viaInstance": true,
+    "valueType": "bool"
+  },
+  {
+    "key": "run.number",
+    "description": "Which run this is. Shown only.",
+    "type": "PlayerStore",
+    "member": "runNumber",
+    "viaInstance": true,
+    "valueType": "int",
+    "readOnly": true
+  }
+]

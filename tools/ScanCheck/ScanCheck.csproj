@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the game's own mod scanner (ModScanner from Assembly-CSharp) on a built mod DLL, outside the game.
+    Build:  dotnet build -c Release -p:GameDir="<folder holding Probably Stolen.exe>"
+    Run:    dotnet bin/Release/net8.0/ScanCheck.dll <mod dll> <mod folder> <text file listing the Managed folder's DLL names>
+    The third argument stands in for the list the game builds from the assemblies it loaded; generate it with
+    `ls "<GameDir>/Probably Stolen_Data/Managed"` (or `dir /b` on Windows).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GameDir)' == '' AND '$(OS)' == 'Windows_NT'">
+    <GameDir>C:\Program Files (x86)\Steam\steamapps\common\Probably Stolen</GameDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GameDir)' == '' AND '$(OS)' != 'Windows_NT'">
+    <GameDir>$(HOME)/.steam/steam/steamapps/common/Probably Stolen</GameDir>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ManagedDir>$(GameDir)/Probably Stolen_Data/Managed</ManagedDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)/Assembly-CSharp.dll</HintPath></Reference>
+    <Reference Include="DseCecil"><HintPath>$(ManagedDir)/DseCecil.dll</HintPath></Reference>
+    <Reference Include="0Harmony"><HintPath>$(ManagedDir)/0Harmony.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)/UnityEngine.CoreModule.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

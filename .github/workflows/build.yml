@@ -1,0 +1,109 @@
+# Builds both mods, runs the game's own mod scanner on them, and uploads the mod zip as a workflow artifact.
+# The game's and Unity's DLLs are not in the repository. The job gets them from an encrypted file made by
+# scripts/pack-game-refs.sh (secrets GAME_REFS_URL, GAME_REFS_PASSWORD, optional GAME_REFS_AUTH), or from an
+# installed game on a self-hosted runner (repository variable GAME_DIR). See README.md.
+# Each push to main also replaces the Nightly-Rolling prerelease with the new build: both mods in one zip and
+# each mod on its own, with no version in the file names. Only the mod files are uploaded, never game DLLs.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Get the game DLLs
+        id: refs
+        env:
+          GAME_DIR: ${{ vars.GAME_DIR }}
+          GAME_REFS_URL: ${{ secrets.GAME_REFS_URL }}
+          GAME_REFS_AUTH: ${{ secrets.GAME_REFS_AUTH }}
+          GAME_REFS_PASSWORD: ${{ secrets.GAME_REFS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          dir="$(bash scripts/fetch-game-refs.sh "${RUNNER_TEMP:-/tmp}/gameref" | tail -n 1)"
+          if [ -z "$dir" ] || [ ! -f "$dir/Probably Stolen_Data/Managed/Assembly-CSharp.dll" ]; then
+            echo "::error::The game DLLs were not found after the fetch step. See the messages above."
+            exit 1
+          fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Build, scan and pack
+        env:
+          GAME_REFS_DIR: ${{ steps.refs.outputs.dir }}
+        run: bash scripts/build.sh --game-dir "$GAME_REFS_DIR"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NamelessToolkit-${{ github.ref_name }}-${{ github.sha }}
+          path: |
+            out/NamelessToolkit-*.zip
+            out/scan-*.txt
+          if-no-files-found: error
+
+      - name: Keep the release copies for the Nightly-Rolling job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-rolling-assets
+          path: out/release/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+      # Hosted runners are thrown away after the job; this matters on a self-hosted runner.
+      - name: Remove the game DLLs
+        if: always()
+        run: rm -rf "${RUNNER_TEMP:-/tmp}/gameref" tools/ScanCheck/bin tools/ScanCheck/obj
+
+  nightly-rolling:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: nightly-rolling
+      cancel-in-progress: true
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nightly-rolling-assets
+          path: assets
+
+      - name: Replace the Nightly-Rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: Nightly-Rolling
+        run: |
+          set -euo pipefail
+          ls -l assets
+          # Drop the old release and tag, then make them again at this commit, so the tag always points at
+          # the build its files came from.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" >/dev/null 2>&1 || true
+          gh release create "$TAG" assets/*.zip \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "$TAG" \
+            --notes "Latest build of main (commit ${GITHUB_SHA::7}, $(date -u '+%Y-%m-%d %H:%M UTC')). ProbablyStolen-NamelessToolkit.zip has both mods; NamelessToolkit.zip and NamelessToolkitExtras.zip have one each. Unzip into the game's Mods folder."

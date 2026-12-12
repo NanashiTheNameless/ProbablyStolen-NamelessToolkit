@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Build on Windows or Linux with the .NET SDK 6.0 or later:
+      dotnet build -c Release -p:GameDir="<path to the folder holding Probably Stolen.exe>"
+    GameDir defaults to the usual Steam location for the OS you build on.
+    The build copies manifest.xml and the DLL into <GameDir>/Mods/NamelessToolkit (skip with -p:NoInstall=true).
+    Under Proton the game folder is the same Windows install, so the Linux default works there too.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>NamelessToolkit</AssemblyName>
+    <RootNamespace>NamelessToolkit</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>0.0.1</Version>
+    <AssemblyVersion>0.0.1.0</AssemblyVersion>
+    <FileVersion>0.0.1.0</FileVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GameDir)' == '' AND '$(OS)' == 'Windows_NT'">
+    <GameDir>C:\Program Files (x86)\Steam\steamapps\common\Probably Stolen</GameDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GameDir)' == '' AND '$(OS)' != 'Windows_NT'">
+    <GameDir>$(HOME)/.steam/steam/steamapps/common/Probably Stolen</GameDir>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ManagedDir>$(GameDir)/Probably Stolen_Data/Managed</ManagedDir>
+    <ModOutDir>$(GameDir)/Mods/NamelessToolkit</ModOutDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(ManagedDir)/Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedDir)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedDir)/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UnityWebRequestModule"><HintPath>$(ManagedDir)/UnityEngine.UnityWebRequestModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(ManagedDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(ManagedDir)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- UnityEngine.dll is mostly type forwards to the modules above; use it when present. -->
+  <ItemGroup Condition="Exists('$(ManagedDir)/UnityEngine.dll')">
+    <Reference Include="UnityEngine"><HintPath>$(ManagedDir)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ManagedDir)/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedDir)/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- Copy to the game's Mods folder. Only the manifest and our own DLL: shipping any other DLL refuses the mod. -->
+  <Target Name="InstallMod" AfterTargets="Build" Condition="Exists('$(GameDir)') AND '$(NoInstall)' != 'true'">
+    <MakeDir Directories="$(ModOutDir)" />
+    <Copy SourceFiles="manifest.xml;$(TargetPath)" DestinationFolder="$(ModOutDir)" />
+    <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModOutDir)" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    <MakeDir Directories="$(ModOutDir)/Data" />
+    <Copy SourceFiles="Data/fields.json" DestinationFolder="$(ModOutDir)/Data" />
+  </Target>
+
+</Project>
